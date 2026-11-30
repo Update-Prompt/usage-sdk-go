@@ -71,7 +71,7 @@ jobs:
       - uses: golangci/golangci-lint-action@v9
         with:
           # renovate: datasource=github-releases depName=golangci/golangci-lint
-          version: v2.14.0
+          version: v2.15.0
           install-only: true
       # In the SDK and each adapter; golangci-lint finds .golangci.yml in the parent folder
       - name: Lint every module
