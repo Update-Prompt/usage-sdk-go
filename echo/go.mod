@@ -2,7 +2,7 @@ module github.com/Update-Prompt/usage-sdk-go/echo
 
 // The oldest Go this adapter supports: echo's own minimum. Builds and CI use
 // the toolchain below.
-go 1.25.0
+go 1.26.0
 
 toolchain go1.27.4
 
@@ -11,7 +11,7 @@ require (
 	github.com/labstack/echo/v5 v5.4.7
 )
 
-require golang.org/x/time v0.15.0 // indirect
+require golang.org/x/time v0.16.0 // indirect
 
 // Builds and tests here use the SDK next to this folder; apps that use the
 // adapter get the version above
