@@ -10,8 +10,10 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
+	"net/url"
 	"runtime"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -167,6 +169,23 @@ func parseRetryAfter(value string, now time.Time) time.Duration {
 		return min(max(at.Sub(now), 0), maxRetryAfter)
 	}
 	return 0
+}
+
+// secureBaseURL reports whether a base URL keeps the API key encrypted: https,
+// or http to this machine
+func secureBaseURL(baseURL string) bool {
+	parsed, err := url.Parse(baseURL)
+	if err != nil || parsed.Host == "" {
+		return false
+	}
+	switch parsed.Scheme {
+	case "https":
+		return true
+	case "http":
+		host := parsed.Hostname()
+		return strings.EqualFold(host, "localhost") || host == "127.0.0.1" || host == "::1"
+	}
+	return false
 }
 
 // jitter returns d changed by up to 20% either way, so many instances don't

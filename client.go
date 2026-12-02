@@ -30,7 +30,9 @@ type Options struct {
 	// UPDATE_PROMPT_API_KEY. Without a key the client counts nothing.
 	APIKey string
 	// BaseURL is the Usage API's address. Empty reads UPDATE_PROMPT_URL, then
-	// uses [DefaultBaseURL].
+	// uses [DefaultBaseURL]. It must be https, or http to localhost, 127.0.0.1
+	// or [::1], so the API key is never sent unencrypted: with any other, the
+	// client counts nothing.
 	BaseURL string
 	// Consumer returns the id of the consumer making a request, such as a
 	// client id from a header. It runs after your handler, and only when
@@ -63,7 +65,9 @@ type Stats struct {
 // Client counts calls and sends them to the Usage API in the background.
 // Its methods are safe for concurrent use.
 type Client struct {
-	apiKey     string
+	apiKey string
+	// disabled says why the client counts nothing, or is empty when it counts
+	disabled   string
 	baseURL    string
 	consumer   func(*http.Request) string
 	route      func(*http.Request) string
@@ -116,18 +120,19 @@ type Client struct {
 // [Client.Close] on shutdown to send what's left.
 func New(options Options) *Client {
 	client := newClient(options)
-	if client.apiKey != "" {
-		go client.run()
-		client.signalsDone = make(chan struct{})
-		go client.runSignals()
-	} else {
+	if client.disabled != "" {
 		close(client.done)
-		client.logger.Warn("Update Prompt: no API key, so calls are not reported. Set UPDATE_PROMPT_API_KEY or Options.APIKey.")
+		client.logger.Warn("Update Prompt: " + client.disabled)
+		return client
 	}
+	go client.run()
+	client.signalsDone = make(chan struct{})
+	go client.runSignals()
 	return client
 }
 
-// newClient returns a client without starting it
+// newClient returns a client without starting it. When the options leave it
+// disabled, its API key is empty and disabled says why.
 func newClient(options Options) *Client {
 	apiKey := options.APIKey
 	if apiKey == "" {
@@ -140,17 +145,34 @@ func newClient(options Options) *Client {
 	if baseURL == "" {
 		baseURL = DefaultBaseURL
 	}
+	apiKey = strings.TrimSpace(apiKey)
+	baseURL = strings.TrimRight(baseURL, "/")
+	var disabled string
+	switch {
+	case apiKey == "":
+		disabled = "no API key, so calls are not reported. Set UPDATE_PROMPT_API_KEY or Options.APIKey."
+	case !secureBaseURL(baseURL):
+		// The URL is left out, as it might hold credentials
+		disabled = "the base URL must be https (or http to localhost), so calls are not reported. Check UPDATE_PROMPT_URL or Options.BaseURL."
+		apiKey = ""
+	}
 	logger := options.Logger
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
 	return &Client{
-		apiKey:          strings.TrimSpace(apiKey),
-		baseURL:         strings.TrimRight(baseURL, "/"),
-		consumer:        options.Consumer,
-		route:           options.Route,
-		logger:          logger,
-		httpClient:      &http.Client{Timeout: requestTimeout},
+		apiKey:   apiKey,
+		disabled: disabled,
+		baseURL:  baseURL,
+		consumer: options.Consumer,
+		route:    options.Route,
+		logger:   logger,
+		httpClient: &http.Client{
+			Timeout: requestTimeout,
+			// A redirect could take the API key elsewhere, so the answer is
+			// taken as it is: a 3xx is a refusal
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 		userAgent:       userAgent(),
 		interval:        sendInterval,
 		signalsInterval: signalsInterval,
