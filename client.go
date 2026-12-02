@@ -20,9 +20,6 @@ const DefaultBaseURL = "https://usage.updateprompt.com"
 const (
 	// sendInterval is how often counts are sent, give or take jitter
 	sendInterval = 10 * time.Second
-	// maxPendingReports caps the distinct reports kept in memory, counting and
-	// waiting to be sent together
-	maxPendingReports = 10_000
 	// requestTimeout is how long one request to the Usage API may take
 	requestTimeout = 10 * time.Second
 )
@@ -80,13 +77,14 @@ type Client struct {
 	maxBackoff time.Duration
 	now        func() time.Time
 
-	// mu guards counts, queue, queuedReports and closed
+	// mu guards counts, queue, pendingBytes and closed
 	mu     sync.Mutex
 	counts map[reportKey]*tally
 	queue  []*batch
-	// queuedReports is how many reports are queued or being made into batches
-	queuedReports int
-	closed        bool
+	// pendingBytes is the cost of the reports counting, being made into
+	// batches or queued, up to maxPendingBytes
+	pendingBytes int
+	closed       bool
 
 	// sendSlot is held by whoever sends, so at most one request is in flight.
 	// Only its holder changes the head of the queue.
@@ -207,8 +205,9 @@ func (client *Client) Close(ctx context.Context) error {
 
 	client.mu.Lock()
 	var unsent uint64
-	for _, t := range client.counts {
+	for key, t := range client.counts {
 		unsent += t.calls
+		client.pendingBytes -= key.cost()
 	}
 	client.counts = map[reportKey]*tally{}
 	client.mu.Unlock()
@@ -219,7 +218,7 @@ func (client *Client) Close(ctx context.Context) error {
 		client.mu.Lock()
 		for _, b := range client.queue {
 			unsent += b.calls
-			client.queuedReports -= b.reports
+			client.pendingBytes -= b.cost
 		}
 		client.queue = nil
 		client.mu.Unlock()

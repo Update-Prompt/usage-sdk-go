@@ -3,7 +3,6 @@ package updateprompt
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -180,7 +179,6 @@ func (client *Client) recordRequest(r *http.Request, info *requestInfo, route st
 		}
 		call.Path = r.URL.EscapedPath()
 	}
-	call.QueryParams = queryParamNames(r.URL.RawQuery)
 
 	call.Applied = info.getApplied()
 
@@ -202,22 +200,6 @@ func patternRoute(pattern string) string {
 		return pattern[i:]
 	}
 	return ""
-}
-
-// queryParamNames returns the names in a raw query string, decoded, in order,
-// without values
-func queryParamNames(rawQuery string) []string {
-	var names []string
-	for part := range strings.SplitSeq(rawQuery, "&") {
-		name, _, _ := strings.Cut(part, "=")
-		if decoded, err := url.QueryUnescape(name); err == nil {
-			name = decoded
-		}
-		if name != "" {
-			names = append(names, name)
-		}
-	}
-	return names
 }
 
 // requestInfoKey is the context key of a request's requestInfo

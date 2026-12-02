@@ -21,7 +21,7 @@ func TestMiddlewareWithRouteUsesTheRouteFunction(t *testing.T) {
 	flush(t, client)
 
 	expectReports(t, gateway.reports("/v1/usage"), []report{{Method: "GET", Host: "api.example.com",
-		Route: "/orders/{id}", QueryParams: []string{"page"}, Timestamp: "2026-10-26T12:30:00Z", Count: 1}})
+		Route: "/orders/{id}", Timestamp: "2026-10-26T12:30:00Z", Count: 1}})
 	expectReports(t, gateway.reports("/v1/usage/paths"), []report{{Method: "GET", Host: "api.example.com",
 		Path: "/items/2", Timestamp: "2026-10-26T12:30:00Z", Count: 1}})
 }
@@ -60,7 +60,7 @@ func TestBeginCountsWhenEnded(t *testing.T) {
 	flush(t, client)
 
 	expectReports(t, gateway.reports("/v1/usage"), []report{{Method: "GET", Host: "api.example.com",
-		Route: "/orders/:id", Consumer: "acme-mobile", QueryParams: []string{"expand"},
+		Route: "/orders/:id", Consumer: "acme-mobile",
 		Timestamp: "2026-10-26T12:30:00Z", Count: 1}})
 	if got := gateway.reports("/v1/usage/paths"); len(got) != 0 {
 		t.Errorf("Expected no path reports, got %+v", got)

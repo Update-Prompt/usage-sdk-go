@@ -65,7 +65,7 @@ func (client *Client) sendQueue(ctx context.Context, wait bool) error {
 		client.mu.Lock()
 		if len(client.queue) > 0 && client.queue[0] == head {
 			client.queue = client.queue[1:]
-			client.queuedReports -= head.reports
+			client.pendingBytes -= head.cost
 		}
 		client.mu.Unlock()
 	}
