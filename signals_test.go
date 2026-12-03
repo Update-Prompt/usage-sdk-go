@@ -49,7 +49,7 @@ func TestSignalsFollowTheSharedTestCases(t *testing.T) {
 			setSignals(client, test.Document.Responses)
 
 			recorder := httptest.NewRecorder()
-			refused := client.Signals(newRequest("GET", "http://api.example.com/orders/1")).Apply(recorder)
+			refused := client.SignalsForRoute(newRequest("GET", "http://api.example.com/orders/1"), "/orders/{id}").Apply(recorder)
 
 			for name, value := range test.Expected.Headers {
 				if got := recorder.Header().Get(name); got != value {
@@ -81,7 +81,7 @@ func TestSignalsRefuseWithProblemDetails(t *testing.T) {
 		Headers: map[string]string{"Sunset": "Fri, 15 Jan 2027 00:00:00 GMT"}}})
 
 	recorder := httptest.NewRecorder()
-	client.Signals(newRequest("GET", "http://api.example.com/orders/1")).Apply(recorder)
+	client.SignalsForRoute(newRequest("GET", "http://api.example.com/orders/1"), "/orders/{id}").Apply(recorder)
 
 	expected := `{"type":"https://docs.updateprompt.com/errors/api-sunset","title":"API sunset","status":410,` +
 		`"code":"API_SUNSET","detail":"This API is no longer available. The Link header points to its migration guide."}`
@@ -100,7 +100,7 @@ func TestSignalsAreNoneBeforeTheFirstRead(t *testing.T) {
 	client := newClient(Options{APIKey: testAPIKey})
 
 	recorder := httptest.NewRecorder()
-	refused := client.Signals(newRequest("GET", "http://api.example.com/orders/1")).Apply(recorder)
+	refused := client.SignalsForRoute(newRequest("GET", "http://api.example.com/orders/1"), "/orders/{id}").Apply(recorder)
 
 	if refused || len(recorder.Header()) != 0 {
 		t.Errorf("Expected nothing applied, got refused %v, headers %v", refused, recorder.Header())
@@ -131,7 +131,7 @@ func TestReadSignalsKeepsTheLastDocument(t *testing.T) {
 		t.Errorf("Expected the ETag kept, got %q", etag)
 	}
 	recorder := httptest.NewRecorder()
-	client.Signals(newRequest("GET", "http://api.example.com/orders/1")).Apply(recorder)
+	client.SignalsForRoute(newRequest("GET", "http://api.example.com/orders/1"), "/orders/{id}").Apply(recorder)
 	if recorder.Header().Get("Deprecation") != "@1767225600" {
 		t.Errorf("Expected the first document's headers, got %v", recorder.Header())
 	}
@@ -152,7 +152,7 @@ func TestSignalsUseTheLastDueEntryForAll(t *testing.T) {
 	client.readSignals(t.Context(), "")
 
 	recorder := httptest.NewRecorder()
-	refused := client.Signals(newRequest("GET", "http://api.example.com/orders/1")).Apply(recorder)
+	refused := client.SignalsForRoute(newRequest("GET", "http://api.example.com/orders/1"), "/orders/{id}").Apply(recorder)
 
 	expected := http.Header{"Deprecation": {"@1767225600"}}
 	if refused || !reflect.DeepEqual(recorder.Header(), expected) {
@@ -174,7 +174,7 @@ func TestSignalsKeepEntriesWithAnInvalidStatus(t *testing.T) {
 	client.readSignals(t.Context(), "")
 
 	recorder := httptest.NewRecorder()
-	refused := client.Signals(newRequest("GET", "http://api.example.com/orders/1")).Apply(recorder)
+	refused := client.SignalsForRoute(newRequest("GET", "http://api.example.com/orders/1"), "/orders/{id}").Apply(recorder)
 
 	expected := http.Header{"Deprecation": {"@1767225600"}}
 	if refused || !reflect.DeepEqual(recorder.Header(), expected) {
@@ -240,6 +240,5 @@ func (api *fakeSignalsAPI) answer(status int) {
 }
 
 func setSignals(client *Client, entries []signalEntry) {
-	valid := validEntries(entries)
-	client.signals.Store(&valid)
+	client.signals.Store(validDocument(rawSignalsDocument{Responses: entries}))
 }
