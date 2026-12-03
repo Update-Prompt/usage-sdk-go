@@ -15,8 +15,9 @@ import (
 const signalsInterval = time.Minute
 
 // maxSignalsBytes caps the signals document read, so a wrong answer can't
-// fill memory
-const maxSignalsBytes = 1 << 20
+// fill memory. It fits an API with the most deprecated endpoints Update
+// Prompt allows, each with the longest migration URL.
+const maxSignalsBytes = 16 << 20
 
 // signalEntry is one dated response of the deprecation signals document
 type signalEntry struct {
