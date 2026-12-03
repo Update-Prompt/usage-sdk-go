@@ -27,10 +27,11 @@ func Middleware(client *updateprompt.Client) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		request, end := client.Begin(c.Request)
 		c.Request = request
-		// Signals is read for every call, so calls without a route report that
-		// nothing was applied
-		signals := client.Signals(request)
-		if route := c.FullPath(); route != "" && signals.Apply(c.Writer) {
+		// The signals are read for every call, so calls without a route
+		// report that nothing was applied
+		route := c.FullPath()
+		signals := client.SignalsForRoute(request, route)
+		if route != "" && signals.Apply(c.Writer) {
 			c.Abort()
 			end(route, c.Writer.Status())
 			return
