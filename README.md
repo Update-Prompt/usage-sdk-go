@@ -90,7 +90,7 @@ Nothing from the query string is reported, neither names nor values. A raw path 
 
 ## Deprecation signals
 
-When you deprecate or sunset an API in Update Prompt, the SDK tells its consumers in your responses. It reads the API's deprecation signals once a minute and, for each call:
+When you deprecate or sunset an API or one of its endpoints in Update Prompt, the SDK tells its consumers in your responses. It reads the API's deprecation signals once a minute and, for each call:
 
 | Signal | What the response gets |
 |---|---|
@@ -100,6 +100,8 @@ When you deprecate or sunset an API in Update Prompt, the SDK tells its consumer
 Signals apply to every call to a route your API has, including routes you add later. Only the router's own 404 and 405 answers, for paths and methods your API doesn't have, are left as they are, so every Update Prompt SDK answers the same. Wrap the router itself: when other handlers sit between the middleware and the mux, it can't tell which paths have a route, so every call gets the signals.
 
 Refused calls are still counted, but the code below the middleware doesn't run for them, so [`SetConsumer`](#consumers) isn't called. To see which consumers still call after the sunset, also set `Options.Consumer`.
+
+A call to an endpoint deprecated on its own gets that endpoint's signals instead of the API's. The SDK finds the endpoint by the call's method, host and the route it reports: `Options.Route`, else the router's template, else the raw path with ids such as `8812` as `{id}`, the way Update Prompt stores it.
 
 Until the first read succeeds, no signals apply. If a read fails, the last signals read stay in use. Signals for new consumers only aren't applied yet.
 
@@ -130,7 +132,7 @@ A frozen or stopped process loses the counts it hasn't sent. In AWS Lambda and s
 | Retries | 429, 5xx and network errors, after `Retry-After` or a backoff from 1 s to 60 s, with the same `Idempotency-Key`, so nothing is counted twice |
 | Refused batches | Any other answer, such as a 4xx for a revoked key or a redirect: dropped, not retried |
 | Memory | At most 16 MiB of reports, counting and waiting together: each costs the bytes of its method, host, route or path, consumer and applied headers, plus 64. A call over 8 KB is dropped. When full, calls already counted keep counting and new ones are dropped. A batch frees its bytes once it is sent or dropped |
-| Signals | Read once a minute with `If-None-Match`, or later when the API asks with `Retry-After`. A failed read keeps the last signals |
+| Signals | Read once a minute with `If-None-Match`, or later when the API asks with `Retry-After`. Documents up to 16 MB. A failed read keeps the last signals |
 | Shutdown | `Close(ctx)` sends what's left until `ctx` is done |
 | Health | `client.Stats()` returns calls counted, sent and dropped. Pass `Options.Logger` for one log line per problem |
 
