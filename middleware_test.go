@@ -14,7 +14,7 @@ import (
 
 // Given a ServeMux with patterns, with and without method and host
 // When they are called
-// Then calls are reported under the pattern's path, with query names but no values
+// Then calls are reported under the pattern's path, with nothing from the query string
 func TestMiddlewareReportsTheServeMuxPattern(t *testing.T) {
 	gateway := newFakeGateway(t)
 	client := newTestClient(gateway)
@@ -31,16 +31,17 @@ func TestMiddlewareReportsTheServeMuxPattern(t *testing.T) {
 	reports := gateway.reports("/v1/usage")
 	expected := map[string]report{
 		"/orders/{id}": {Method: "GET", Host: "api.example.com", Route: "/orders/{id}",
-			QueryParams: []string{"expand", "page"}, Timestamp: "2026-10-26T12:30:00Z", Count: 2},
+			Timestamp: "2026-10-26T12:30:00Z", Count: 2},
 		"/items/{id}": {Method: "POST", Host: "api.example.com", Route: "/items/{id}",
 			Timestamp: "2026-10-26T12:30:00Z", Count: 1},
 	}
 	expectReportSet(t, reports, expected)
+	expectNothingFromTheQuery(t, gateway)
 }
 
 // Given a ServeMux without a pattern for the path, and a handler without any router
 // When a missing path gets 404 and the plain handler answers 200
-// Then the 404 isn't counted and the other is reported by raw path, without query values
+// Then the 404 isn't counted and the other is reported by raw path, without its query string
 func TestMiddlewareSkips404sWithoutRoute(t *testing.T) {
 	gateway := newFakeGateway(t)
 	client := newTestClient(gateway)
@@ -52,7 +53,7 @@ func TestMiddlewareSkips404sWithoutRoute(t *testing.T) {
 	flush(t, client)
 
 	expectReports(t, gateway.reports("/v1/usage/paths"), []report{{Method: "GET", Host: "api.example.com",
-		Path: "/orders/8812?token", Timestamp: "2026-10-26T12:30:00Z", Count: 1}})
+		Path: "/orders/8812", Timestamp: "2026-10-26T12:30:00Z", Count: 1}})
 	if got := gateway.reports("/v1/usage"); len(got) != 0 {
 		t.Errorf("Expected no route reports, got %+v", got)
 	}

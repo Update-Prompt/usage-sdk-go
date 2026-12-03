@@ -14,7 +14,7 @@ import (
 
 // Given a chi router with the middleware, a route and a mounted router
 // When both routes are called, one with query parameters
-// Then each call is reported under its full route pattern, with query names but no values
+// Then each call is reported under its full route pattern, with nothing from the query string
 func TestMiddlewareReportsTheRoutePattern(t *testing.T) {
 	client, api := usagetest.NewClient(t)
 	router := chi.NewRouter()
@@ -27,7 +27,7 @@ func TestMiddlewareReportsTheRoutePattern(t *testing.T) {
 
 	expectReports(t, api.Reports(t, client), []usagetest.Report{
 		{Method: "DELETE", Host: "api.example.com", Route: "/admin/users/{id}", Count: 1},
-		{Method: "GET", Host: "api.example.com", Route: "/orders/{id}", QueryParams: []string{"expand"}, Count: 1},
+		{Method: "GET", Host: "api.example.com", Route: "/orders/{id}", Count: 1},
 	})
 }
 

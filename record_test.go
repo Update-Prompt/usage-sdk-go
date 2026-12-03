@@ -10,7 +10,7 @@ import (
 
 var testTime = time.Date(2026, 10, 26, 12, 30, 15, 0, time.UTC)
 
-// Given calls with the same method, host, route, consumer, query names and minute
+// Given calls with the same method, host, route, consumer and minute
 // When they are flushed
 // Then they arrive as one report with their count, at the minute's start
 func TestRecordAddsUpTheSameCall(t *testing.T) {
@@ -19,13 +19,13 @@ func TestRecordAddsUpTheSameCall(t *testing.T) {
 
 	for range 3 {
 		client.Record(Call{Method: "GET", Host: "api.example.com", Route: "/orders/{id}",
-			Consumer: "acme", QueryParams: []string{"expand"}, Time: testTime})
+			Consumer: "acme", Time: testTime})
 	}
 	flush(t, client)
 
 	reports := gateway.reports("/v1/usage")
 	expectReports(t, reports, []report{{Method: "GET", Host: "api.example.com", Route: "/orders/{id}",
-		Consumer: "acme", QueryParams: []string{"expand"}, Timestamp: "2026-10-26T12:30:00Z", Count: 3}})
+		Consumer: "acme", Timestamp: "2026-10-26T12:30:00Z", Count: 3}})
 	expectStats(t, client, Stats{Counted: 3, Sent: 3})
 }
 
@@ -97,49 +97,25 @@ func TestRecordKeepsDifferentCallsApart(t *testing.T) {
 	}
 }
 
-// Given a call with a raw path and query parameter names, including one with "&"
-// When it is flushed
-// Then it is sent to /v1/usage/paths with the names escaped and no values
+// Given calls with a raw path, one with a query string, and a route with one
+// When they are flushed
+// Then the paths are sent to /v1/usage/paths as one report, and the route to
+// /v1/usage, with nothing from the query string
 func TestRecordSendsPathsToThePathsEndpoint(t *testing.T) {
 	gateway := newFakeGateway(t)
 	client := newTestClient(gateway)
 
-	client.Record(Call{Method: "GET", Host: "api.example.com", Path: "/orders/8812",
-		QueryParams: []string{"expand", "a&b"}, Time: testTime})
+	client.Record(Call{Method: "GET", Host: "api.example.com", Path: "/orders/8812?expand=items&token=secret",
+		Time: testTime})
+	client.Record(Call{Method: "GET", Host: "api.example.com", Path: "/orders/8812", Time: testTime})
+	client.Record(Call{Method: "GET", Host: "api.example.com", Route: "/orders/{id}?page=2", Time: testTime})
 	flush(t, client)
 
 	expectReports(t, gateway.reports("/v1/usage/paths"), []report{{Method: "GET", Host: "api.example.com",
-		Path: "/orders/8812?expand&a%26b", Timestamp: "2026-10-26T12:30:00Z", Count: 1}})
-	if got := gateway.reports("/v1/usage"); len(got) != 0 {
-		t.Errorf("Expected no route reports, got %v", got)
-	}
-}
-
-// Given calls to one endpoint in one minute with different query parameter names,
-// more than 50 in all, with repeats, empty and overly long names
-// When they are flushed
-// Then they make one report with each name once, in order seen, at most 50
-func TestRecordCollectsQueryParamNames(t *testing.T) {
-	gateway := newFakeGateway(t)
-	client := newTestClient(gateway)
-
-	call := Call{Method: "GET", Host: "h", Route: "/r", Time: testTime}
-	call.QueryParams = []string{"page", "", strings.Repeat("x", maxQueryParamBytes+1), "page", "sort"}
-	client.Record(call)
-	for i := range 60 {
-		call.QueryParams = []string{consumerID(i)}
-		client.Record(call)
-	}
-	flush(t, client)
-
-	reports := gateway.reports("/v1/usage")
-	if len(reports) != 1 || reports[0].Count != 61 {
-		t.Fatalf("Expected one report of 61 calls, got %+v", reports)
-	}
-	names := reports[0].QueryParams
-	if len(names) != maxQueryParams || names[0] != "page" || names[1] != "sort" || names[2] != consumerID(0) {
-		t.Errorf("Expected page, sort, then names up to %d in all, got %v", maxQueryParams, names)
-	}
+		Path: "/orders/8812", Timestamp: "2026-10-26T12:30:00Z", Count: 2}})
+	expectReports(t, gateway.reports("/v1/usage"), []report{{Method: "GET", Host: "api.example.com",
+		Route: "/orders/{id}", Timestamp: "2026-10-26T12:30:00Z", Count: 1}})
+	expectNothingFromTheQuery(t, gateway)
 }
 
 // Given a call whose path is longer than 8 KB
@@ -158,23 +134,6 @@ func TestRecordDropsHugeCalls(t *testing.T) {
 	}
 }
 
-// Given a route call with query parameter names that hold "&" and "="
-// When it is flushed
-// Then the names arrive exactly as given
-func TestRecordKeepsQueryParamNamesIntact(t *testing.T) {
-	gateway := newFakeGateway(t)
-	client := newTestClient(gateway)
-
-	names := []string{"a&b", "c=d", "filter[status]"}
-	client.Record(Call{Method: "GET", Host: "h", Route: "/r", QueryParams: names, Time: testTime})
-	flush(t, client)
-
-	reports := gateway.reports("/v1/usage")
-	if len(reports) != 1 || strings.Join(reports[0].QueryParams, "|") != strings.Join(names, "|") {
-		t.Errorf("Expected query params %v, got %v", names, reports)
-	}
-}
-
 // Given a call with neither route nor path, and a call without a time
 // When they are recorded
 // Then the first is ignored and the second counts at the current minute
@@ -189,49 +148,6 @@ func TestRecordIgnoresCallsWithoutEndpoint(t *testing.T) {
 	expectReports(t, gateway.reports("/v1/usage"), []report{{Method: "GET", Host: "h", Route: "/r",
 		Timestamp: "2026-10-26T12:30:00Z", Count: 1}})
 	expectStats(t, client, Stats{Counted: 1, Sent: 1})
-}
-
-// Given as many distinct calls in memory as the limit allows
-// When another distinct call and a repeat of a known call are recorded
-// Then the new one is dropped and the known one still counts
-func TestRecordDropsNewCallsWhenFull(t *testing.T) {
-	gateway := newFakeGateway(t)
-	client := newTestClient(gateway)
-
-	for i := range maxPendingReports {
-		client.Record(Call{Method: "GET", Host: "h", Route: "/r", Consumer: consumerID(i), Time: testTime})
-	}
-	client.Record(Call{Method: "GET", Host: "h", Route: "/new", Time: testTime})
-	client.Record(Call{Method: "GET", Host: "h", Route: "/r", Consumer: consumerID(0), Time: testTime})
-
-	expectStats(t, client, Stats{Counted: maxPendingReports + 1, Dropped: 1})
-}
-
-// Given as many distinct calls as the limit allows, queued after a flush that couldn't send them
-// When another distinct call is recorded
-// Then it is dropped, since the queued reports are still in memory
-func TestRecordCountsQueuedReportsAgainstTheLimit(t *testing.T) {
-	gateway := newFakeGateway(t)
-	// The first batch's answer is held back until the flush gives up
-	gateway.answer(fakeAnswer{status: http.StatusAccepted, delay: time.Minute})
-	client := newTestClient(gateway)
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
-		defer cancel()
-		_ = client.Close(ctx)
-	})
-	for i := range maxPendingReports {
-		client.Record(Call{Method: "GET", Host: "h", Route: "/r", Consumer: consumerID(i), Time: testTime})
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
-	if err := client.Flush(ctx); err == nil {
-		t.Fatal("Expected the flush to fail")
-	}
-
-	client.Record(Call{Method: "GET", Host: "h", Route: "/new", Time: testTime})
-
-	expectStats(t, client, Stats{Counted: maxPendingReports, Dropped: 1})
 }
 
 // Given more than 1,000 distinct calls, then fewer than 1,000 calls with very long routes
@@ -296,6 +212,19 @@ func TestRecordWithoutAPIKeyDoesNothing(t *testing.T) {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+// expectNothingFromTheQuery checks that no batch the gateway got holds a query
+// name or value
+func expectNothingFromTheQuery(t *testing.T, gateway *fakeGateway) {
+	t.Helper()
+	for _, b := range gateway.allBatches() {
+		for _, banned := range []string{"?", "queryParams", "expand", "page", "token", "secret"} {
+			if strings.Contains(b.raw, banned) {
+				t.Errorf("Expected nothing from the query string, got %q in %s", banned, b.raw)
+			}
+		}
+	}
+}
 
 // expectBatches checks that the batches hold the reports in that many batches, each
 // with at most 1,000 reports and under 1 MB

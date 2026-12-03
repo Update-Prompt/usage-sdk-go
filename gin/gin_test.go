@@ -18,7 +18,7 @@ func init() {
 
 // Given a gin engine with the middleware, a route and a route in a group
 // When both routes are called, one with query parameters
-// Then each call is reported under its full route path, with query names but no values
+// Then each call is reported under its full route path, with nothing from the query string
 func TestMiddlewareReportsTheRoutePath(t *testing.T) {
 	client, api := usagetest.NewClient(t)
 	engine := gin.New()
@@ -31,7 +31,7 @@ func TestMiddlewareReportsTheRoutePath(t *testing.T) {
 
 	expectReports(t, api.Reports(t, client), []usagetest.Report{
 		{Method: "DELETE", Host: "api.example.com", Route: "/admin/users/:id", Count: 1},
-		{Method: "GET", Host: "api.example.com", Route: "/orders/:id", QueryParams: []string{"expand"}, Count: 1},
+		{Method: "GET", Host: "api.example.com", Route: "/orders/:id", Count: 1},
 	})
 }
 

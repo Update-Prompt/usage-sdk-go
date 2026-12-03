@@ -39,6 +39,7 @@ type receivedBatch struct {
 	header  http.Header
 	reports int
 	bytes   int
+	raw     string
 	body    struct {
 		Reports []report `json:"reports"`
 	}
@@ -59,7 +60,7 @@ func (gateway *fakeGateway) serve(w http.ResponseWriter, r *http.Request) {
 	if len(gateway.answers) > 0 {
 		answer, gateway.answers = gateway.answers[0], gateway.answers[1:]
 	}
-	batch := receivedBatch{path: r.URL.Path, header: r.Header.Clone(), bytes: len(body)}
+	batch := receivedBatch{path: r.URL.Path, header: r.Header.Clone(), bytes: len(body), raw: string(body)}
 	_ = json.Unmarshal(body, &batch.body)
 	batch.reports = len(batch.body.Reports)
 	gateway.received = append(gateway.received, batch)

@@ -17,13 +17,12 @@ import (
 
 // Report is one report the fake Usage API got, without its timestamp
 type Report struct {
-	Method      string   `json:"method"`
-	Host        string   `json:"host"`
-	Route       string   `json:"route,omitempty"`
-	Path        string   `json:"path,omitempty"`
-	Consumer    string   `json:"consumer,omitempty"`
-	QueryParams []string `json:"queryParams,omitempty"`
-	Count       uint64   `json:"count"`
+	Method   string `json:"method"`
+	Host     string `json:"host"`
+	Route    string `json:"route,omitempty"`
+	Path     string `json:"path,omitempty"`
+	Consumer string `json:"consumer,omitempty"`
+	Count    uint64 `json:"count"`
 }
 
 // API is a fake Usage API that accepts every batch and serves a deprecation
