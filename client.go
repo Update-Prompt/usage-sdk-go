@@ -12,7 +12,7 @@ import (
 )
 
 // Version is this SDK's version, sent in the User-Agent header
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 // DefaultBaseURL is the address of the Update Prompt Usage API
 const DefaultBaseURL = "https://usage.updateprompt.com"

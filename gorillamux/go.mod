@@ -6,7 +6,7 @@ go 1.24
 toolchain go1.27.4
 
 require (
-	github.com/Update-Prompt/usage-sdk-go v0.1.0
+	github.com/Update-Prompt/usage-sdk-go v0.2.0
 	github.com/gorilla/mux v1.8.1
 )
 
