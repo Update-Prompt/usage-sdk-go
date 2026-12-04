@@ -12,7 +12,7 @@ import (
 )
 
 // Version is this SDK's version, sent in the User-Agent header
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 // DefaultBaseURL is the address of the Update Prompt Usage API
 const DefaultBaseURL = "https://usage.updateprompt.com"
@@ -42,8 +42,9 @@ type Options struct {
 	// means no consumer id.
 	Consumer func(*http.Request) string
 	// Route returns the route template of a request, such as /orders/{id},
-	// for routers the middleware can't read. It runs after your handler.
-	// Empty falls back to the router's pattern, then to the raw path.
+	// for routers the middleware can't read. It runs after your handler, and
+	// also before it when endpoints are deprecated on their own, to find the
+	// call's endpoint, so it must work at both times. Empty falls back to the router's pattern, then to the raw path.
 	Route func(*http.Request) string
 	// Logger gets one line per problem, such as a refused API key. Nil logs
 	// nothing.
@@ -99,7 +100,7 @@ type Client struct {
 
 	// signals is the last deprecation signals document read, or nil before
 	// the first
-	signals         atomic.Pointer[[]signalEntry]
+	signals         atomic.Pointer[signalsDocument]
 	signalsInterval time.Duration
 	// signalsDone is closed when the signals are no longer read, or nil when
 	// they never were

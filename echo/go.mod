@@ -7,7 +7,7 @@ go 1.26.0
 toolchain go1.27.4
 
 require (
-	github.com/Update-Prompt/usage-sdk-go v0.1.0
+	github.com/Update-Prompt/usage-sdk-go v0.2.0
 	github.com/labstack/echo/v5 v5.4.7
 )
 
