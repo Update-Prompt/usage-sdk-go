@@ -15,8 +15,9 @@ import (
 const signalsInterval = time.Minute
 
 // maxSignalsBytes caps the signals document read, so a wrong answer can't
-// fill memory
-const maxSignalsBytes = 1 << 20
+// fill memory. It fits an API with the most deprecated endpoints Update
+// Prompt allows, each with the longest migration URL.
+const maxSignalsBytes = 16 << 20
 
 // signalEntry is one dated response of the deprecation signals document
 type signalEntry struct {
@@ -38,17 +39,40 @@ type Signals struct {
 }
 
 // Signals returns the deprecation signals for r, a call to your API that
-// your router matched to a route. Calls it matched to no route get none.
-// Until the signals have been read once, there are none. The middleware and
-// the adapters in this repository call it; you need it only for a framework
-// without one. Once the signals have been read, the call's report says what
-// Apply added, or that nothing was added when Apply isn't called.
+// your router matched to a route, as [Client.SignalsForRoute] with an empty
+// route.
+//
+// Deprecated: Use [Client.SignalsForRoute] with the route template, so calls
+// to an endpoint deprecated on its own get its signals.
+func (client *Client) Signals(r *http.Request) Signals {
+	return client.SignalsForRoute(r, "")
+}
+
+// SignalsForRoute returns the deprecation signals for r, a call to your API
+// that your router matched to route, the route template such as
+// /orders/{id}. Calls it matched to no route get none. Until the signals
+// have been read once, there are none. The middleware and the adapters in
+// this repository call it; you need it only for a framework without one.
+// Once the signals have been read, the call's report says what Apply added,
+// or that nothing was added when Apply isn't called.
+//
+// A call to an endpoint deprecated on its own gets that endpoint's signals
+// instead of the API's. The endpoint is found by the route the call is
+// reported with: [Options.Route], else route, else the raw path with its
+// ids as {id}.
 //
 // Only signals for every consumer are applied. Signals for new consumers
 // need each consumer's first call, which the Usage API doesn't list yet.
-func (client *Client) Signals(r *http.Request) Signals {
-	entries := client.signals.Load()
-	if entries == nil {
+func (client *Client) SignalsForRoute(r *http.Request, route string) Signals {
+	return client.signalsFor(r, func() (string, bool) { return route, true })
+}
+
+// signalsFor returns the deprecation signals for r. match returns the route
+// template the router matches r to and whether it matches a route; it is
+// only called when the signals need it.
+func (client *Client) signalsFor(r *http.Request, match func() (string, bool)) Signals {
+	document := client.signals.Load()
+	if document == nil {
 		return Signals{}
 	}
 	info, _ := r.Context().Value(requestInfoKey{}).(*requestInfo)
@@ -56,10 +80,20 @@ func (client *Client) Signals(r *http.Request) Signals {
 		// Read, so the call reports what Apply adds, or nothing
 		info.setAppliedOnce(&Applied{Headers: []string{}})
 	}
+	entries := document.responses
+	if document.methodHosts[endpointKey{method: strings.ToUpper(r.Method), host: strings.ToLower(r.Host)}] {
+		template, matched := match()
+		if !matched {
+			return Signals{info: info}
+		}
+		if endpointEntries, listed := document.endpoints[client.endpointKeyOf(r, template)]; listed {
+			entries = endpointEntries
+		}
+	}
 	now := client.now()
 	var picked *signalEntry
-	for i := range *entries {
-		if entry := &(*entries)[i]; !entry.From.After(now) {
+	for i := range entries {
+		if entry := &entries[i]; !entry.From.After(now) {
 			picked = entry
 		}
 	}
@@ -118,9 +152,13 @@ func refusal(status int, code string) problem {
 	if code != "" {
 		body.Type = "https://docs.updateprompt.com/errors/" + strings.ReplaceAll(strings.ToLower(code), "_", "-")
 	}
-	if code == "API_SUNSET" {
+	switch code {
+	case "API_SUNSET":
 		body.Title = "API sunset"
 		body.Detail = "This API is no longer available. The Link header points to its migration guide."
+	case "ENDPOINT_SUNSET":
+		body.Title = "Endpoint sunset"
+		body.Detail = "This endpoint is no longer available. The Link header points to its migration guide."
 	}
 	return body
 }
@@ -183,15 +221,12 @@ func (client *Client) readSignals(ctx context.Context, etag string) (string, tim
 
 	switch response.StatusCode {
 	case http.StatusOK:
-		var document struct {
-			Responses []signalEntry `json:"responses"`
-		}
+		var document rawSignalsDocument
 		if err := json.NewDecoder(io.LimitReader(response.Body, maxSignalsBytes)).Decode(&document); err != nil {
 			client.logOnce("can't read deprecation signals: invalid document", "error", err)
 			return etag, 0
 		}
-		entries := validEntries(document.Responses)
-		client.signals.Store(&entries)
+		client.signals.Store(validDocument(document))
 		return response.Header.Get("ETag"), 0
 	case http.StatusNotModified:
 		return etag, 0
@@ -200,67 +235,4 @@ func (client *Client) readSignals(ctx context.Context, etag string) (string, tim
 		client.logOnce(fmt.Sprintf("can't read deprecation signals: the Usage API answered %d", response.StatusCode))
 		return etag, parseRetryAfter(response.Header.Get("Retry-After"), client.now())
 	}
-}
-
-// validEntries keeps the entries for all consumers, without headers that
-// can't or mustn't be set and without a status that isn't an error, so such
-// an entry still replaces the ones before it
-func validEntries(entries []signalEntry) []signalEntry {
-	valid := make([]signalEntry, 0, len(entries))
-	for _, entry := range entries {
-		if entry.AppliesTo != "ALL" {
-			continue
-		}
-		if entry.Status < 400 || entry.Status > 599 {
-			entry.Status, entry.Code = 0, ""
-		}
-		headers := make(map[string]string, len(entry.Headers))
-		for name, value := range entry.Headers {
-			if validHeaderName(name) && validHeaderValue(value) && !reservedHeaders[http.CanonicalHeaderKey(name)] {
-				headers[name] = value
-			}
-		}
-		entry.Headers = headers
-		valid = append(valid, entry)
-	}
-	return valid
-}
-
-// reservedHeaders frame the response or the connection, or are your
-// handler's own, so signals never set them
-var reservedHeaders = map[string]bool{
-	"Connection":        true,
-	"Content-Encoding":  true,
-	"Content-Length":    true,
-	"Content-Type":      true,
-	"Keep-Alive":        true,
-	"Proxy-Connection":  true,
-	"Set-Cookie":        true,
-	"Te":                true,
-	"Trailer":           true,
-	"Transfer-Encoding": true,
-	"Upgrade":           true,
-}
-
-// validHeaderName tells whether name is an HTTP token
-func validHeaderName(name string) bool {
-	if name == "" {
-		return false
-	}
-	for _, c := range []byte(name) {
-		if c <= ' ' || c >= 0x7f || strings.IndexByte("\"(),/:;<=>?@[\\]{}", c) >= 0 {
-			return false
-		}
-	}
-	return true
-}
-
-// validHeaderValue tells whether value has no control characters
-func validHeaderValue(value string) bool {
-	for _, c := range []byte(value) {
-		if (c < ' ' && c != '\t') || c == 0x7f {
-			return false
-		}
-	}
-	return true
 }

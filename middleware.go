@@ -53,8 +53,9 @@ func (client *Client) MiddlewareWithRoute(route func(*http.Request) string) func
 // The adapters in this repository use it; you need it only for a framework
 // without one.
 //
-// To apply deprecation signals, call [Client.Signals] with the request it
-// returns before your handler, for calls the router matched to a route.
+// To apply deprecation signals, call [Client.SignalsForRoute] with the
+// request it returns and the route template before your handler, for calls
+// the router matched to a route.
 func (client *Client) Begin(r *http.Request) (_ *http.Request, end func(route string, status int)) {
 	if client.apiKey == "" {
 		return r, func(string, int) {}
@@ -97,9 +98,19 @@ func (client *Client) middleware(next http.Handler, route func(*http.Request) st
 		r, c := client.begin(r)
 		recorder := &statusRecorder{ResponseWriter: w}
 		writer := recorder.wrap()
-		if signals := client.Signals(r); signals.entry != nil {
-			if matched, ok := matchBefore(next, route, r); ok && signals.Apply(writer) {
-				c.end(matched, recorder.status, true)
+		// The router is asked at most once, and only when the signals need it
+		var template string
+		var matched, asked bool
+		match := func() (string, bool) {
+			if !asked {
+				template, matched = matchBefore(next, route, r)
+				asked = true
+			}
+			return template, matched
+		}
+		if signals := client.signalsFor(r, match); signals.entry != nil {
+			if template, matched := match(); matched && signals.Apply(writer) {
+				c.end(template, recorder.status, true)
 				return
 			}
 		}

@@ -45,9 +45,18 @@ func NewClient(t testing.TB) (*updateprompt.Client, *API) {
 // call is refused with 410, with a Deprecation header
 const Sunset = `{"responses": [{"from": "2026-01-01T00:00:00Z", "appliesTo": "ALL", "status": 410, "code": "API_SUNSET", "headers": {"Deprecation": "@1767225600"}}]}`
 
+// EndpointSunset returns a deprecation signals document of an API whose
+// endpoint GET api.example.com route is past its sunset: its calls are
+// refused with 410, with a Deprecation header, and other calls get nothing
+func EndpointSunset(route string) string {
+	return `{"responses": [], "endpoints": [{"method": "GET", "host": "api.example.com", "route": "` + route + `", ` +
+		`"responses": [{"from": "2026-01-01T00:00:00Z", "appliesTo": "ALL", "status": 410, "code": "ENDPOINT_SUNSET", "headers": {"Deprecation": "@1767225600"}}]}]}`
+}
+
 // NewClientWithSignals is like NewClient, with the API serving signals as its
 // deprecation signals document. When signals hold any entry, one for all
-// consumers must be due: it returns once the client has read it.
+// consumers must be due, at the top or for the first endpoint: it returns
+// once the client has read it.
 func NewClientWithSignals(t testing.TB, signals string) (*updateprompt.Client, *API) {
 	t.Helper()
 	api := &API{signals: signals}
@@ -57,14 +66,23 @@ func NewClientWithSignals(t testing.TB, signals string) (*updateprompt.Client, *
 	t.Cleanup(func() { _ = client.Close(context.Background()) })
 	var document struct {
 		Responses []json.RawMessage `json:"responses"`
+		Endpoints []struct {
+			Method string `json:"method"`
+			Host   string `json:"host"`
+			Route  string `json:"route"`
+		} `json:"endpoints"`
 	}
 	if err := json.Unmarshal([]byte(signals), &document); err != nil {
 		t.Fatalf("Expected a signals document, got %v", err)
 	}
-	if len(document.Responses) > 0 {
-		request := httptest.NewRequest(http.MethodGet, "http://api.example.com/", nil)
+	method, host, route := http.MethodGet, "api.example.com", "/"
+	if len(document.Endpoints) > 0 {
+		method, host, route = document.Endpoints[0].Method, document.Endpoints[0].Host, document.Endpoints[0].Route
+	}
+	if len(document.Responses) > 0 || len(document.Endpoints) > 0 {
+		request := httptest.NewRequest(method, "http://"+host+"/", nil)
 		deadline := time.Now().Add(5 * time.Second)
-		for client.Signals(request) == (updateprompt.Signals{}) {
+		for client.SignalsForRoute(request, route) == (updateprompt.Signals{}) {
 			if time.Now().After(deadline) {
 				t.Fatal("Timed out waiting for the signals to be read")
 			}

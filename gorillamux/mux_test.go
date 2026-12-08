@@ -85,6 +85,32 @@ func TestMiddlewareAppliesSignals(t *testing.T) {
 	})
 }
 
+// Given a gorilla/mux router with the middleware and the endpoint GET /orders/{id} past its
+// sunset
+// When it and another route are called
+// Then the endpoint is refused with 410 before its handler, the other route
+// answers as usual, and both are counted
+func TestMiddlewareAppliesEndpointSignals(t *testing.T) {
+	client, api := usagetest.NewClientWithSignals(t, usagetest.EndpointSunset("/orders/{id}"))
+	called := false
+	router := mux.NewRouter()
+	router.Use(updatepromptmux.Middleware(client))
+	router.HandleFunc("/orders/{id}", func(http.ResponseWriter, *http.Request) { called = true })
+	router.HandleFunc("/users/{id}", ok)
+
+	endpoint := record(router, "GET", "http://api.example.com/orders/1")
+	other := record(router, "GET", "http://api.example.com/users/1")
+	if endpoint.Code != http.StatusGone || endpoint.Header().Get("Deprecation") != "@1767225600" || called {
+		t.Errorf("Expected 410 with Deprecation, without the handler, got %d %v, handler called %v", endpoint.Code, endpoint.Header(), called)
+	}
+	if other.Code != http.StatusOK || other.Header().Get("Deprecation") != "" {
+		t.Errorf("Expected 200 without Deprecation, got %d %v", other.Code, other.Header())
+	}
+	if reports := api.Reports(t, client); len(reports) != 2 {
+		t.Errorf("Expected both calls counted, got %+v", reports)
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------

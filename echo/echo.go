@@ -29,10 +29,11 @@ func Middleware(client *updateprompt.Client) echo.MiddlewareFunc {
 		return func(c *echo.Context) (err error) {
 			request, end := client.Begin(c.Request())
 			c.SetRequest(request)
-			// Signals is read for every call, so calls without a route report
+			// The signals are read for every call, so calls without a route report
 			// that nothing was applied
-			signals := client.Signals(request)
-			if route := routePath(c); route != "" && signals.Apply(c.Response()) {
+			route := routePath(c)
+			signals := client.SignalsForRoute(request, route)
+			if route != "" && signals.Apply(c.Response()) {
 				end(route, status(c, nil, true))
 				return nil
 			}
