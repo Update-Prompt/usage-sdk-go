@@ -4,7 +4,7 @@ module github.com/Update-Prompt/usage-sdk-go/gin
 // gin needs for its security fixes. Builds and CI use the toolchain below.
 go 1.26.10
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/Update-Prompt/usage-sdk-go v0.2.0
