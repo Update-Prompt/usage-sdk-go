@@ -8,7 +8,7 @@ toolchain go1.27.5
 
 require (
 	github.com/Update-Prompt/usage-sdk-go v0.2.0
-	github.com/labstack/echo/v5 v5.4.7
+	github.com/labstack/echo/v5 v5.5.0
 )
 
 require golang.org/x/time v0.16.0 // indirect
