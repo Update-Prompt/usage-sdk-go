@@ -35,7 +35,7 @@ engine.GET("/orders/:id", getOrder)
 |---|---|
 | `GET /orders/8812` | `/orders/:id` |
 | A route in a group, such as `/admin` + `/users/:id` | `/admin/users/:id` |
-| A path with no route, answered with 404 | Not counted |
+| A path with no route (404), or a route called with a method it doesn't have (405, when `HandleMethodNotAllowed` is on) | Not counted |
 
 Routes are sent as gin writes them, with `:id` and `*path`.
 
