@@ -37,7 +37,7 @@ func TestMiddlewareReportsTheRoutePath(t *testing.T) {
 // which echo adds a not-found route /admin/*
 // When paths with no route, at the top and in the group, are called and get
 // 404, and a route is called with a method it doesn't have and gets 405
-// Then the 404s aren't counted and the 405 is reported by raw path
+// Then none of them is counted
 func TestMiddlewareSkipsUnmatchedRoutes(t *testing.T) {
 	client, api := usagetest.NewClient(t)
 	e := echo.New()
@@ -54,9 +54,7 @@ func TestMiddlewareSkipsUnmatchedRoutes(t *testing.T) {
 		t.Fatalf("Expected 405, got %d", status)
 	}
 
-	expectReports(t, api.Reports(t, client), []usagetest.Report{
-		{Method: "PUT", Host: "api.example.com", Path: "/orders/1", Count: 1},
-	})
+	expectReports(t, api.Reports(t, client), nil)
 }
 
 // Given an echo server with the middleware and routes that return errors without answering

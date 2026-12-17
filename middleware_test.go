@@ -59,6 +59,31 @@ func TestMiddlewareSkips404sWithoutRoute(t *testing.T) {
 	}
 }
 
+// Given a ServeMux with a GET pattern and a route that answers 405 itself
+// When the GET pattern's path is called with a made-up method and gets the
+// mux's 405, and the other route answers its own 405
+// Then the mux's 405 isn't counted and the route's is, under its pattern
+func TestMiddlewareSkips405sWithoutRoute(t *testing.T) {
+	gateway := newFakeGateway(t)
+	client := newTestClient(gateway)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /orders/{id}", ok)
+	mux.HandleFunc("/items/{id}", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	})
+	handler := client.Middleware(mux)
+
+	serve(handler, "FOO1", "http://api.example.com/orders/1")
+	serve(handler, "FOO2", "http://api.example.com/items/1")
+	flush(t, client)
+
+	expectReports(t, gateway.reports("/v1/usage"), []report{{Method: "FOO2", Host: "api.example.com",
+		Route: "/items/{id}", Timestamp: "2026-10-26T12:30:00Z", Count: 1}})
+	if got := gateway.reports("/v1/usage/paths"); len(got) != 0 {
+		t.Errorf("Expected no path reports, got %+v", got)
+	}
+}
+
 // Given a route that answers 404 itself, such as a missing order
 // When it is called
 // Then it is counted under its route

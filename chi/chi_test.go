@@ -33,8 +33,10 @@ func TestMiddlewareReportsTheRoutePattern(t *testing.T) {
 
 // Given a chi router with the middleware, a mounted router and a wildcard route
 // When paths with no route, at the top and in the mounted router, are called
-// and get 404, and the wildcard route is called
-// Then the 404s aren't counted and the wildcard route is reported under its pattern
+// and get 404, a route is called with a method it doesn't have and gets 405,
+// and the wildcard route is called
+// Then the 404s and the 405 aren't counted and the wildcard route is reported
+// under its pattern
 func TestMiddlewareSkipsUnmatchedRoutes(t *testing.T) {
 	client, api := usagetest.NewClient(t)
 	router := chi.NewRouter()
@@ -45,6 +47,9 @@ func TestMiddlewareSkipsUnmatchedRoutes(t *testing.T) {
 
 	serve(router, "GET", "http://api.example.com/.env")
 	serve(router, "GET", "http://api.example.com/admin/.env")
+	if status := record(router, "PUT", "http://api.example.com/orders/1").Code; status != http.StatusMethodNotAllowed {
+		t.Fatalf("Expected 405, got %d", status)
+	}
 	serve(router, "GET", "http://api.example.com/files/a/b.txt")
 
 	expectReports(t, api.Reports(t, client), []usagetest.Report{

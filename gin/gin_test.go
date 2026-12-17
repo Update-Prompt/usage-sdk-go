@@ -36,16 +36,21 @@ func TestMiddlewareReportsTheRoutePath(t *testing.T) {
 }
 
 // Given a gin engine with the middleware
-// When a path with no route is called and gets 404
-// Then it isn't counted
+// When a path with no route is called and gets 404, and a route is called
+// with a method it doesn't have and gets 405
+// Then neither is counted
 func TestMiddlewareSkipsUnmatchedRoutes(t *testing.T) {
 	client, api := usagetest.NewClient(t)
 	engine := gin.New()
+	engine.HandleMethodNotAllowed = true
 	engine.Use(updatepromptgin.Middleware(client))
 	engine.GET("/orders/:id", ok)
 
 	if status := serve(engine, "GET", "http://api.example.com/.env"); status != http.StatusNotFound {
 		t.Fatalf("Expected 404, got %d", status)
+	}
+	if status := serve(engine, "PUT", "http://api.example.com/orders/1"); status != http.StatusMethodNotAllowed {
+		t.Fatalf("Expected 405, got %d", status)
 	}
 
 	expectReports(t, api.Reports(t, client), nil)
