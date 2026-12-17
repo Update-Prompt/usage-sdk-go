@@ -15,8 +15,8 @@ import (
 //
 // The route is, in order: [Options.Route], the [http.ServeMux] pattern, or
 // else the raw path, which Update Prompt turns into a route. A call with no
-// route that got 404 isn't counted, so requests for paths your API doesn't
-// have don't become endpoints.
+// route that got 404 or 405 isn't counted, so requests for paths and methods
+// your API doesn't have don't become endpoints.
 //
 // When your API is deprecated, the middleware adds the deprecation headers to
 // the responses and, once the API is no longer available, refuses calls
@@ -81,7 +81,7 @@ func (client *Client) begin(r *http.Request) (*http.Request, *call) {
 }
 
 // end counts the call once. matched means a route matched even if route is
-// empty, so a 404 is counted.
+// empty, so a 404 or 405 is counted.
 func (c *call) end(route string, status int, matched bool) {
 	c.once.Do(func() { c.client.recordRequest(c.r, c.info, route, status, matched, c.start) })
 }
@@ -174,7 +174,7 @@ func ConsumerFromHeader(name string) func(*http.Request) string {
 
 // recordRequest counts a request the middleware or Begin saw. route is the
 // router's template, used when Options.Route gives none. matched means a
-// route matched even without a template, so a 404 is counted.
+// route matched even without a template, so a 404 or 405 is counted.
 func (client *Client) recordRequest(r *http.Request, info *requestInfo, route string, status int, matched bool, start time.Time) {
 	call := Call{Method: r.Method, Host: r.Host, Time: start}
 
@@ -185,7 +185,8 @@ func (client *Client) recordRequest(r *http.Request, info *requestInfo, route st
 		call.Route = route
 	}
 	if call.Route == "" {
-		if status == http.StatusNotFound && !matched {
+		// The router's own answer for a path or method the API doesn't have
+		if (status == http.StatusNotFound || status == http.StatusMethodNotAllowed) && !matched {
 			return
 		}
 		call.Path = r.URL.EscapedPath()

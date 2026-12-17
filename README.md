@@ -84,7 +84,7 @@ Calls are grouped by route template, such as `/orders/{id}`, not by raw path. Th
 | The router's route | The `http.ServeMux` pattern when the middleware wraps the mux itself (method and host are left out), or the route an adapter reads, such as `/orders/{id}` in chi or `/orders/:id` in gin. It's sent as written |
 | The raw path | Neither of the above. Update Prompt turns numbers, UUIDs and long hex ids into `{id}` |
 
-A call with no route that answers 404 isn't counted, so requests for paths your API doesn't have, such as scanners probing `/.env`, don't become endpoints. A `"/"` pattern matches every path, so calls it serves are reported as `/`.
+A call with no route that answers 404 or 405 isn't counted, so requests for paths and methods your API doesn't have, such as scanners probing `/.env` or sending made-up methods, don't become endpoints. A `"/"` pattern matches every path, so calls it serves are reported as `/`.
 
 Nothing from the query string is reported, neither names nor values. A raw path is sent without its query string.
 

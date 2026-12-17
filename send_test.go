@@ -204,13 +204,17 @@ func TestRunRetriesInTheBackground(t *testing.T) {
 
 // Given Retry-After values in seconds, as a date, and invalid
 // When they are parsed
-// Then seconds and dates give the wait up to the cap, anything else gives zero
+// Then seconds and dates give the wait up to the cap, anything else, zero,
+// negative or past included, gives zero without overflowing
 func TestParseRetryAfter(t *testing.T) {
 	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
 	cases := map[string]time.Duration{
 		"":                              0,
 		"7":                             7 * time.Second,
+		"0":                             0,
 		"-3":                            0,
+		"-9223372037":                   0,
+		"-9223372036854775808":          0,
 		"soon":                          0,
 		"Mon, 26 Oct 2026 12:00:30 GMT": 30 * time.Second,
 		"Mon, 26 Oct 2026 11:59:00 GMT": 0,

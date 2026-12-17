@@ -37,7 +37,7 @@ e.GET("/orders/:id", getOrder)
 | `GET /orders/8812` | `/orders/:id` |
 | A route in a group, such as `/admin` + `/users/:id` | `/admin/users/:id` |
 | A route whose handler returns an error, such as `echo.ErrNotFound` | Its route |
-| A path with no route (404), including the not-found routes echo adds for groups with middleware, and `RouteNotFound` routes | Not counted |
+| A path with no route (404), including the not-found routes echo adds for groups with middleware, and `RouteNotFound` routes, or a route called with a method it doesn't have (405) | Not counted |
 | A route called with a method it doesn't have (405) | The raw path, which Update Prompt turns into a route |
 
 Routes are sent as echo writes them, with `:id` and `*`.
