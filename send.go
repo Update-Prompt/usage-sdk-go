@@ -154,16 +154,21 @@ func (client *Client) retryDelay(tries int, retryAfter time.Duration) time.Durat
 const maxRetryAfter = 5 * time.Minute
 
 // parseRetryAfter reads a Retry-After header in seconds or as an HTTP date, up
-// to maxRetryAfter. Zero means it's missing or invalid.
+// to maxRetryAfter. Zero means it's missing, invalid, zero, negative or in
+// the past: no wait is asked for, so the backoff applies.
 func parseRetryAfter(value string, now time.Time) time.Duration {
 	if value == "" {
 		return 0
 	}
 	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil {
+		// Checked before multiplying, so a large negative value can't overflow
+		if seconds <= 0 {
+			return 0
+		}
 		if seconds > int64(maxRetryAfter/time.Second) {
 			return maxRetryAfter
 		}
-		return max(time.Duration(seconds)*time.Second, 0)
+		return time.Duration(seconds) * time.Second
 	}
 	if at, err := http.ParseTime(value); err == nil {
 		return min(max(at.Sub(now), 0), maxRetryAfter)
