@@ -130,7 +130,7 @@ A frozen or stopped process loses the counts it hasn't sent. In AWS Lambda and s
 |---|---|
 | Sending | Every 10 seconds, in batches of up to 1,000 reports, one request at a time |
 | Retries | 429, 5xx and network errors, after `Retry-After` or a backoff from 1 s to 60 s, with the same `Idempotency-Key`, so nothing is counted twice |
-| Refused batches | Any other answer, such as a 4xx for a revoked key or a redirect: dropped, not retried |
+| Refused batches | Any other answer, such as a 4xx for a revoked key, a 403 when every report is over a limit such as the workspace's calls per month, or a redirect: dropped, not retried |
 | Memory | At most 16 MiB of reports, counting and waiting together: each costs the bytes of its method, host, route or path, consumer and applied headers, plus 64. A call over 8 KB is dropped. When full, calls already counted keep counting and new ones are dropped. A batch frees its bytes once it is sent or dropped |
 | Signals | Read once a minute with `If-None-Match`, or later when the API asks with `Retry-After`. Documents up to 16 MB. A failed read keeps the last signals |
 | Shutdown | `Close(ctx)` sends what's left until `ctx` is done |
